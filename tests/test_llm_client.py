@@ -1,4 +1,3 @@
-
 from unittest.mock import patch, Mock
 
 import pytest
@@ -7,14 +6,12 @@ from src.llm_client import LLMClient
 
 
 def test_default_model():
-
     client = LLMClient()
 
     assert client.model == "llama3.2:3b"
 
 
 def test_custom_model():
-
     client = LLMClient(model="qwen2.5:3b")
 
     assert client.model == "qwen2.5:3b"
@@ -22,7 +19,6 @@ def test_custom_model():
 
 @patch("src.llm_client.ollama.generate")
 def test_generate_response(mock_generate):
-
     mock_generate.return_value = Mock(
         response="Artificial intelligence is a field of computer science."
     )
@@ -44,12 +40,11 @@ def test_generate_response(mock_generate):
 @pytest.mark.parametrize("prompt", ["", " ", "\n", "\t"])
 @patch("src.llm_client.ollama.generate")
 def test_empty_prompt(mock_generate, prompt):
-
     client = LLMClient()
 
     with pytest.raises(
-        ValueError,
-        match="Prompt cannot be empty"
+            ValueError,
+            match="Prompt cannot be empty"
     ):
         client.generate(prompt)
 
@@ -58,7 +53,6 @@ def test_empty_prompt(mock_generate, prompt):
 
 @patch("src.llm_client.ollama.generate")
 def test_ollama_connection_failure(mock_generate):
-
     mock_generate.side_effect = ConnectionError(
         "Ollama server unavailable"
     )
@@ -66,7 +60,7 @@ def test_ollama_connection_failure(mock_generate):
     client = LLMClient()
 
     with pytest.raises(
-        ConnectionError,
-        match="Ollama server unavailable"
+            ConnectionError,
+            match="Ollama server unavailable"
     ):
         client.generate("What is AI?")
