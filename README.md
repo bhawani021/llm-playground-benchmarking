@@ -1,6 +1,14 @@
 # LLM Playground Benchmarking
 
-A small Python command-line playground for running prompts against local language models with [Ollama](https://ollama.com/). The current implementation provides a reusable LLM client and a simple interactive prompt loop.
+A Python command-line playground for experimenting with local language models through [Ollama](https://ollama.com/). It demonstrates zero-shot, one-shot, and few-shot prompting by classifying customer feedback as positive, negative, or neutral.
+
+## Features
+
+- Interactive customer-feedback classification
+- Zero-shot prompting with instructions only
+- One-shot prompting with one example
+- Few-shot prompting with multiple examples
+- Reusable `LLMClient` for Ollama text generation and chat
 
 ## Requirements
 
@@ -30,13 +38,19 @@ ollama serve
 
 ## Run
 
-Start the interactive prompt loop:
+Start the interactive application:
 
 ```bash
 uv run python main.py
 ```
 
-Enter a prompt when asked. The application sends it to the local `llama3.2:3b` model and prints the response. To use a different model in code, provide its name when creating `LLMClient` and pull that model with `ollama pull <model-name>`.
+Choose a prompting technique from the menu, then enter customer feedback. The application sends the prompt and selected examples to the local `llama3.2:3b` model and prints its classification:
+
+1. **Zero-shot** — sends the classification instructions and feedback, without examples.
+2. **One-shot** — includes one labeled example before the feedback.
+3. **Few-shot** — includes multiple labeled examples before the feedback.
+
+To use a different model in code, provide its name when creating `LLMClient` and download it with `ollama pull <model-name>`.
 
 ## Tests
 

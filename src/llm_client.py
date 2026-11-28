@@ -16,3 +16,43 @@ class LLMClient:
         )
 
         return response.response
+
+    def chat(self,
+             prompt: str,
+             system_prompt: str = "",
+             examples: list[tuple[str, str]] | None = None
+             ) -> str:
+
+        if not prompt.strip():
+            raise ValueError("Prompt cannot be empty")
+
+        messages = []
+
+        if system_prompt.strip():
+            messages.append({
+                "role": "system",
+                "content": system_prompt
+            })
+
+        for question, answer in examples or []:
+            messages.append({
+                "role": "user",
+                "content": question
+            })
+
+            messages.append({
+                "role": "assistant",
+                "content": answer,
+            })
+
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
+
+        response = ollama.chat(
+            model=self.model,
+            messages=messages
+        )
+
+        return response.message.content
