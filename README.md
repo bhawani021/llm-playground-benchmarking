@@ -14,6 +14,7 @@ The README also includes zero-shot, one-shot, and few-shot prompting examples.
 - Token usage and context-window reporting
 - Inference metrics, including latency, time to first token, and tokens per second
 - Structured JSON logs for inference events
+- Compare installed models with warm-up runs and repeated benchmarks
 
 ## Requirements
 
@@ -50,6 +51,34 @@ Start the interactive application:
 uv run python main.py
 ```
 
+To compare installed models, run the benchmark tool:
+
+```bash
+uv run python benchmark.py
+```
+
+Select one or more models by their listed numbers, or enter `all`. Then provide a prompt, the number of measured runs
+per model (default `3`), and the number of warm-up runs per model (default `1`). Warm-up runs are not included in the
+results. The benchmark uses a fixed inference configuration: temperature `0.0`, Top-K `40`, Top-P `0.9`, seed `42`,
+and at most `128` output tokens. Install any models you want to compare with `ollama pull <model-name>` first.
+
+### Reading benchmark results
+
+Each row summarizes the measured runs for one model. Warm-up runs are excluded.
+
+| Column          | Meaning                                                |
+|-----------------|--------------------------------------------------------|
+| Runs            | Number of measured runs                                |
+| Avg Latency     | Average time for a complete response                   |
+| Avg TTFT        | Average time until the first response text             |
+| Avg TPS         | Average output tokens per second after the first token |
+| Min/Max Latency | Fastest and slowest complete response times            |
+| Avg Output      | Average number of generated tokens                     |
+
+The tool also identifies the model with the lowest average latency and the model with the highest average TPS. For a
+more useful comparison, use the same prompt and run count for each model, and increase the number of runs if results
+vary a lot.
+
 ## Tests
 
 Run the test suite:
@@ -69,7 +98,10 @@ uv run pytest --cov=src --cov-report=term-missing
 ```text
 .
 ├── main.py                 # Interactive command-line entry point
+├── benchmark.py            # Interactive model benchmark command
 ├── src/
+│   ├── benchmark_result.py # Aggregate benchmark results
+│   ├── benchmark_runner.py # Run warm-ups and benchmark iterations
 │   ├── inference_config.py # Validated inference parameter defaults
 │   ├── inference_metrics.py # Latency and generation-rate metrics
 │   ├── logging_config.py    # Structured JSON logging setup
@@ -78,6 +110,8 @@ uv run pytest --cov=src --cov-report=term-missing
 │   ├── token_usage.py      # Token usage and context-window information
 │   └── llm_client.py       # Ollama-backed LLM client
 ├── tests/
+│   ├── test_benchmark_result.py  # Benchmark result tests
+│   ├── test_benchmark_runner.py  # Benchmark runner tests
 │   ├── test_inference_config.py # Inference configuration tests
 │   ├── test_inference_metrics.py # Inference metrics tests
 │   ├── test_logging_config.py   # JSON logging tests
@@ -416,11 +450,11 @@ Generation time = Total latency - TTFT
 
 The first token (`AI`) arrived during TTFT, so four tokens remain:
 
-| Time after first token | Tokens generated | Count |
-|---|---|---:|
-| Second 1 | `means`, `artificial` | 2 |
-| Second 2 | `intelligence`, `.` | 2 |
-| **Total** | | **4** |
+| Time after first token | Tokens generated      | Count |
+|------------------------|-----------------------|------:|
+| Second 1               | `means`, `artificial` |     2 |
+| Second 2               | `intelligence`, `.`   |     2 |
+| **Total**              |                       | **4** |
 
 #### 3. Calculate TPS
 
@@ -432,3 +466,189 @@ TPS = (Completion tokens - 1) / Generation time
 
 In this example, the model generates an average of two tokens per second after the first token. The app's TPS is an
 approximate measurement; actual token boundaries and timings vary. If generation time is zero, the reported TPS is zero.
+
+## Model benchmarking
+
+### 1. What is model benchmarking?
+
+Model benchmarking means measuring and comparing models under the same conditions. It helps select a model that fits an
+application's needs for speed, quality, and resource use.
+
+### 2. Why benchmark models?
+
+- Compare different models.
+- Find models with lower response times or faster generation.
+- Check response quality for the task.
+- Understand resource use and inference cost.
+- Choose a model that meets the application's requirements.
+
+### 3. Common benchmarking metrics
+
+These are common metrics for model comparisons. The current POC measures only some of them; see
+[Current POC implementation](#current-poc-implementation-v18) for its supported scope.
+
+| Metric           | What it measures                    | Usually preferred   |
+|------------------|-------------------------------------|---------------------|
+| Total latency    | Time for the complete request       | Lower               |
+| TTFT             | Time until the first response token | Lower               |
+| Generation time  | Time after the first token          | Lower               |
+| TPS              | Tokens generated per second         | Higher              |
+| Input tokens     | Tokens sent to the model            | Depends on the task |
+| Output tokens    | Tokens generated by the model       | Depends on the task |
+| Throughput       | Requests completed per unit of time | Higher              |
+| Error rate       | Share of requests that fail         | Lower               |
+| Memory use       | RAM or VRAM used                    | Lower               |
+| Response quality | Accuracy and relevance of responses | Higher              |
+| Inference cost   | Cost of running requests            | Lower               |
+
+### 4. Benchmark execution flow
+
+```text
+Set prompt, model settings, iterations, and context window
+                         |
+                         v
+                Select installed models
+                         |
+                         v
+              Run warm-up for each model
+                         |
+                         v
+         Run measured iterations sequentially
+                         |
+                         v
+             Collect latency and token data
+                         |
+                         v
+          Calculate averages, minimums, maximums
+                         |
+                         v
+                Compare model results
+```
+
+The current POC runs models sequentially; it does not run them concurrently.
+
+### 5. Warm-up runs
+
+The first request can take longer while the model loads into memory and the inference runtime starts. Warm-up runs let
+the model get ready before timed runs begin. The POC excludes warm-up runs from its reported benchmark results.
+
+For example:
+
+| Run            |    Latency | Included in results? |
+|----------------|-----------:|----------------------|
+| Warm-up        | 12 seconds | No                   |
+| Measured run 1 |  4 seconds | Yes                  |
+| Measured run 2 |  5 seconds | Yes                  |
+| Measured run 3 |  6 seconds | Yes                  |
+
+Average latency is `(4 + 5 + 6) / 3 = 5 seconds`. Warm-up latency is not included. Measure cold-start performance
+separately if startup time matters to your application.
+
+### 6. Example benchmark configuration
+
+Use the same prompt and settings for each model to make comparisons more useful. These values match the POC's current
+benchmark settings, except the prompt is supplied when the benchmark runs:
+
+| Setting               | Example value                  |
+|-----------------------|--------------------------------|
+| Prompt                | Entered at runtime             |
+| System prompt         | `You are a helpful assistant.` |
+| Temperature           | `0.0`                          |
+| Top-K                 | `40`                           |
+| Top-P                 | `0.9`                          |
+| Seed                  | `42`                           |
+| Maximum output tokens | `128`                          |
+| Context window        | `4096`                         |
+| Warm-up runs          | `1`                            |
+| Measured iterations   | `3`                            |
+
+Temperature `0.0` can make token selection more predictable, but it does not guarantee identical responses across
+models or runtimes.
+
+### 7. Example benchmark results
+
+The following values are examples only, not results measured by this project:
+
+| Model        | Average latency | Average TTFT | Average TPS |
+|--------------|----------------:|-------------:|------------:|
+| Llama 3.2:1b |           2.1 s |        0.3 s |        48.5 |
+| Llama 3.2:3b |           4.2 s |        0.6 s |        26.8 |
+| Qwen 2.5:3b  |           4.8 s |        0.8 s |        23.4 |
+| Gemma 2:2b   |           3.5 s |        0.5 s |        32.6 |
+
+```text
+Llama 3.2:1b  ████████████████████████  48.5 TPS
+Gemma 2:2b    ████████████████          32.6 TPS
+Llama 3.2:3b  █████████████             26.8 TPS
+Qwen 2.5:3b   ███████████               23.4 TPS
+```
+
+Higher TPS means faster token generation. It does not necessarily mean better response quality.
+
+### 8. Types of benchmarking
+
+| Type        | Purpose                                           |
+|-------------|---------------------------------------------------|
+| Performance | Measure latency and generation speed              |
+| Quality     | Measure accuracy, relevance, and correctness      |
+| Load        | Measure behavior with many concurrent requests    |
+| Stress      | Find system capacity limits                       |
+| Cost        | Compare inference and infrastructure costs        |
+| Resource    | Measure CPU, GPU, and memory use                  |
+| Security    | Evaluate resistance to unsafe or malicious inputs |
+| Reliability | Measure failures, timeouts, and consistency       |
+| Cold-start  | Measure model initialization time                 |
+
+### 9. Additional production metrics
+
+Production systems may also track:
+
+| Metric                  | What it means                             |
+|-------------------------|-------------------------------------------|
+| P50 latency             | Half of requests finish within this time  |
+| P95 latency             | 95% of requests finish within this time   |
+| P99 latency             | 99% of requests finish within this time   |
+| Requests per second     | Requests completed each second            |
+| Concurrent requests     | Requests being handled at the same time   |
+| GPU utilization         | Share of GPU capacity in use              |
+| Cost per request        | Average cost of one request               |
+| Cost per million tokens | Cost to process one million tokens        |
+| SLA compliance          | Share of requests meeting service targets |
+
+### 10. Benchmarking best practices
+
+- Use the same prompts and inference settings for each model.
+- Run warm-ups before measured runs.
+- Run multiple iterations and compare averages as well as minimum and maximum times.
+- Use prompts that represent real tasks and different prompt lengths.
+- Use the same hardware and runtime when comparing models.
+- Record model versions and quantization settings.
+- Compare response quality as well as speed.
+- Measure cold-start time separately from normal use.
+- Use enough requests before drawing conclusions from P95 or P99 latency.
+- Avoid unrelated work on the machine during a benchmark.
+- Save the configuration so results can be reproduced.
+
+Models may use different tokenizers and generate different numbers of tokens. Compare TPS and latency alongside output
+quality and task requirements, not in isolation.
+
+### 11. Current POC implementation (V1.8)
+
+| Component             | Responsibility                                           |
+|-----------------------|----------------------------------------------------------|
+| `ModelManager`        | Finds installed models and creates model clients         |
+| `LLMClient`           | Sends inference requests to Ollama                       |
+| `ObservableLLMClient` | Streams responses and records inference metrics          |
+| `InferenceMetrics`    | Stores metrics for one inference run                     |
+| `BenchmarkRunner`     | Runs warm-ups and measured iterations                    |
+| `BenchmarkResult`     | Calculates aggregate metrics for a model                 |
+| `benchmark.py`        | Collects benchmark inputs and displays model comparisons |
+
+The current POC supports multiple local models, sequential runs, configurable warm-ups and iterations, average/minimum/
+maximum latency, average TTFT and TPS, token usage, and structured logs. The console summary displays average output
+tokens; token usage is also recorded for individual runs.
+
+### 12. Remember
+
+The fastest model is not always the best model. Choose a model by balancing speed, response quality, cost, resource use,
+security, and reliability for the specific use case.
