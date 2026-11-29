@@ -331,8 +331,10 @@ The interactive app reports how many tokens were used for the prompt and respons
 - **Context utilization:** Total tokens used as a percentage of the context window. This may exceed 100% if the reported
   usage is larger than the configured window.
 
-`LLMClient.chat_with_usage()` returns the response text and these usage details. You can set a different context window
-when creating the client:
+The interactive app uses `LLMClient.chat_stream()` to print the response as it arrives. The stream yields text chunks,
+then a `TokenUsage` object with the counts. Store that object (for example, `usage = chunk`) to read its fields; do not
+assign the `TokenUsage` class itself. `LLMClient.chat_with_usage()` is also available when you want the full response
+and usage details together. You can set a different context window when creating the client:
 
 ```python
 from src.llm_client import LLMClient

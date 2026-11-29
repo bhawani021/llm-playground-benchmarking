@@ -1,6 +1,7 @@
 from src.llm_client import LLMClient
 
 from src.inference_config import InferenceConfig
+from src.token_usage import TokenUsage
 
 
 def main():
@@ -38,24 +39,29 @@ def main():
         print("\nInference Configuration:")
         print(config.model_dump_json(indent=2))
 
-        response = client.chat_with_usage(
+        stream = client.chat_stream(
             prompt=prompt,
             system_prompt=system_prompt,
             config=config,
         )
 
         print("\nLLM Response:")
-        print(response.content)
+        token_usage = None
 
-        usage = response.token_usage
+        for chunk in stream:
+            if isinstance(chunk, TokenUsage):
+                token_usage = chunk
+            else:
+                print(chunk, end="", flush=True)
 
         print("\nToken Usage:")
-        print(f"Input tokens: {usage.prompt_tokens}")
-        print(f"Output tokens: {usage.completion_tokens}")
-        print(f"Total tokens: {usage.total_tokens}")
-        print(f"Context window: {usage.context_window}")
-        print(f"Remaining tokens: {usage.remaining_tokens}")
-        print(f"Context utilization: {usage.utilization_percentage}%")
+        print(token_usage)
+        print(f"Input tokens: {token_usage.prompt_tokens}")
+        print(f"Output tokens: {token_usage.completion_tokens}")
+        print(f"Total tokens: {token_usage.total_tokens}")
+        print(f"Context window: {token_usage.context_window}")
+        print(f"Remaining tokens: {token_usage.remaining_tokens}")
+        print(f"Context utilization: {token_usage.utilization_percentage}%")
 
     except Exception as error:
         print(f"\n Error: {error}")

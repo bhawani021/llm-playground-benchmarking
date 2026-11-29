@@ -1,5 +1,7 @@
 import ollama
 
+from collections.abc import Iterator
+
 from src.inference_config import InferenceConfig
 from src.token_usage import TokenUsage, LLMResponse
 
@@ -130,3 +132,57 @@ class LLMClient:
             content=response.message.content,
             token_usage=token_usage
         )
+
+
+    def chat_stream(
+        self,
+        prompt: str,
+        system_prompt: str = "",
+        config: InferenceConfig | None = None
+    ) -> Iterator[str | TokenUsage]:
+
+        if not prompt.strip():
+            raise ValueError("Prompt cannot be empty")
+
+        messages = []
+
+        if system_prompt.strip():
+            messages.append({
+                "role": "system",
+                "content": system_prompt
+            })
+
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
+
+        options = (
+            config.model_dump()
+            if config is not None
+            else {}
+        )
+
+        options["num_ctx"] = self.context_window
+
+        stream = ollama.chat(
+            model=self.model,
+            messages=messages,
+            options=options,
+            stream=True
+        )
+
+        for chunk in stream:
+
+            if chunk.message.content:
+                yield chunk.message.content
+
+            if chunk.done:
+                yield TokenUsage(
+                    prompt_tokens=chunk.prompt_eval_count or 0,
+                    completion_tokens=chunk.eval_count or 0,
+                    context_window=self.context_window
+                )
+                return
+
+        raise RuntimeError("Stream ended before completion")
