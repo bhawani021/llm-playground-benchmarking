@@ -1,5 +1,7 @@
 from src.llm_client import LLMClient
 
+from src.inference_config import InferenceConfig
+
 
 def main():
     client = LLMClient()
@@ -7,42 +9,38 @@ def main():
     print("LLM Playground")
     print(f"Model: {client.model}")
 
-    print("\n1. Zero-shot prompting")
-    print("2. One-shot prompting")
-    print("3. Few-shot prompting")
-
-    choice = input("\n Select prompting technique: ").strip()
-
-    if choice not in {"1", "2", "3"}:
-        print("invalid choice")
-        return
-
-    system_prompt = (
-        "Classify customer feedback as Positive, "
-        "Negative or Neutral. "
-        "Return only the classification."
-    )
-
-    examples = [
-        ("Excellent customer service.", "Positive"),
-        ("My order arrived damaged.", "Negative"),
-        ("My order arrived today.", "Neutral")
-    ]
-
-    if choice == "1":  # Zero-shot
-        selected_examples = []
-    elif choice == "2":  # One-shot
-        selected_examples = examples[:1]
-    else:  # Few-shot
-        selected_examples = examples
-
-    prompt = input("\nEnter customer feedback: ")
-
     try:
+        prompt = input("\nEnter prompt: ")
+
+        system_prompt = input(
+            "System prompt [You are a helpful assistant]: "
+        ) or "You are a helpful assistant"
+
+        config = InferenceConfig(
+            temperature=float(
+                input("Temperature [0.7]: ") or "0.7"
+            ),
+            top_k=int(
+                input("Top-K [40]: ") or "40"
+            ),
+            top_p=float(
+                input("Top-P [0.9]: ") or "0.9"
+            ),
+            seed=int(
+                input("Seed [42]: ") or "42"
+            ),
+            num_predict=int(
+                input("Maximum output tokens [512]: ") or "512"
+            )
+        )
+
+        print("\nInference Configuration:")
+        print(config.model_dump_json(indent=2))
+
         response = client.chat(
             prompt=prompt,
             system_prompt=system_prompt,
-            examples=selected_examples,
+            config=config,
         )
 
         print("\nLLM Response:")

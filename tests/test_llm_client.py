@@ -3,6 +3,7 @@ from unittest.mock import patch, Mock
 import pytest
 
 from src.llm_client import LLMClient
+from src.inference_config import InferenceConfig
 
 
 def test_default_model():
@@ -233,3 +234,99 @@ def test_chat_connection_failure(mock_chat):
             match="Ollama server unavailable"
     ):
         client.chat("Hello")
+
+
+@patch("src.llm_client.ollama.generate")
+def test_generate_with_inference_config(mock_generate):
+    mock_generate.return_value = Mock(
+        response="Generated response"
+    )
+
+    config = InferenceConfig(
+        temperature=0.2,
+        top_k=20,
+        top_p=0.8,
+        seed=42,
+        num_predict=256
+    )
+
+    client = LLMClient()
+
+    response = client.generate(
+        prompt="Explain AI",
+        config=config
+    )
+
+    assert response == "Generated response"
+
+    mock_generate.assert_called_once_with(
+        model="llama3.2:3b",
+        prompt="Explain AI",
+        options=config.model_dump()
+    )
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_inference_config(mock_chat):
+    mock_chat.return_value = Mock(
+        message=Mock(content="Generated response")
+    )
+
+    config = InferenceConfig(
+        temperature=0.5,
+        top_k=30,
+        top_p=0.85,
+        seed=42,
+        num_predict=128
+    )
+
+    client = LLMClient()
+
+    response = client.chat(
+        prompt="Explain AI",
+        system_prompt="Be concise",
+        config=config
+    )
+
+    assert response == "Generated response"
+
+    mock_chat.assert_called_once_with(
+        model="llama3.2:3b",
+        messages=[
+            {
+                "role": "system",
+                "content": "Be concise"
+            },
+            {
+                "role": "user",
+                "content": "Explain AI"
+            }
+        ],
+        options=config.model_dump()
+    )
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_default_inference_config(mock_chat):
+    mock_chat.return_value = Mock(
+        message=Mock(content="Hello")
+    )
+
+    client = LLMClient()
+
+    response = client.chat(
+        prompt="Hello",
+        config=InferenceConfig()
+    )
+
+    assert response == "Hello"
+
+    options = mock_chat.call_args.kwargs["options"]
+
+    assert options == {
+        "temperature": 0.7,
+        "top_k": 40,
+        "top_p": 0.9,
+        "seed": 42,
+        "num_predict": 512
+    }
