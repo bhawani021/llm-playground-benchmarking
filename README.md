@@ -6,6 +6,7 @@ The README also includes zero-shot, one-shot, and few-shot prompting examples.
 
 ## Features
 
+- Streamlit web interface for the playground and benchmarks
 - Discover and select installed Ollama models
 - Interactive prompt-and-response chat
 - Stream responses as the model generates them
@@ -45,22 +46,48 @@ ollama serve
 
 ## Run
 
-Start the interactive application:
+First make sure Ollama is running and at least one model is installed. Start the web interface from the repository root:
+
+```bash
+uv run streamlit run app.py
+```
+
+Streamlit prints a **Local URL**, usually `http://localhost:8501`, and normally opens it in your browser. If it does
+not, copy that URL into a browser.
+
+### Use the Playground
+
+1. In the sidebar, choose the system prompt and inference settings: temperature, Top-K, Top-P, seed, context window,
+   and maximum output tokens.
+2. Select an installed model, enter a prompt, and click **Generate Response**.
+3. Read the streamed answer and review token usage, context utilization, latency, time to first token (TTFT), generation
+   time, and tokens per second.
+4. Use **Clear Result** to remove the saved response.
+
+The maximum output-token setting is kept below the selected context window.
+
+### Use Model Benchmarking
+
+1. Open **Benchmarking** and select one or more installed models.
+2. Enter a shared benchmark prompt and choose measured iterations (1–10) and warm-up runs (0–3).
+3. Click **Run Benchmark**. Warm-up runs are excluded from the summary.
+4. Compare the summary table and charts, inspect individual runs or configuration, and use **Download Benchmark Results**
+   to save a CSV.
+
+Use the sidebar to adjust the same inference settings for the selected models. The terminal interface and benchmark
+command are also available:
+
+The terminal interface and benchmark command are also available:
 
 ```bash
 uv run python main.py
-```
-
-To compare installed models, run the benchmark tool:
-
-```bash
 uv run python benchmark.py
 ```
 
-Select one or more models by their listed numbers, or enter `all`. Then provide a prompt, the number of measured runs
-per model (default `3`), and the number of warm-up runs per model (default `1`). Warm-up runs are not included in the
-results. The benchmark uses a fixed inference configuration: temperature `0.0`, Top-K `40`, Top-P `0.9`, seed `42`,
-and at most `128` output tokens. Install any models you want to compare with `ollama pull <model-name>` first.
+The terminal benchmark lets you select installed models by number or choose `all`, then enter a prompt, measured runs
+(default `3`), and warm-up runs (default `1`). Warm-ups are excluded from results. It uses temperature `0.0`, Top-K
+`40`, Top-P `0.9`, seed `42`, and a maximum of `128` output tokens. Install models you want to compare with
+`ollama pull <model-name>` first.
 
 ### Reading benchmark results
 
@@ -97,13 +124,14 @@ uv run pytest --cov=src --cov-report=term-missing
 
 ```text
 .
-├── main.py, benchmark.py
+├── app.py, main.py, benchmark.py
 ├── src/
 │   ├── llm_client.py, model_manager.py
 │   ├── inference_config.py, inference_metrics.py, token_usage.py
 │   ├── observability.py, logging_config.py
-│   └── benchmark_runner.py, benchmark_result.py
-├── tests/                  # Unit tests for application modules
+│   ├── benchmark_runner.py, benchmark_result.py
+│   └── ui_service.py
+├── tests/                  # Unit tests for app, UI, and model components
 ├── pyproject.toml, uv.lock
 └── .gitignore
 ```
