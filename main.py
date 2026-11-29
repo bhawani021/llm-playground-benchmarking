@@ -1,9 +1,12 @@
 from src.model_manager import ModelManager
 from src.inference_config import InferenceConfig
-from src.token_usage import TokenUsage
-
+from src.inference_metrics import InferenceMetrics
+from src.observability import ObservableLLMClient
+from src.logging_config import configure_logging
 
 def main():
+    configure_logging()
+
     print("LLM Interface Playground")
 
     try:
@@ -30,6 +33,8 @@ def main():
             model=selected_model,
             context_window=4096
         )
+
+        observable_client = ObservableLLMClient(client)
 
         print(f"Selected model: {client.model}")
         print(f"context windows: {client.context_window}")
@@ -61,29 +66,46 @@ def main():
         print("\nInference Configuration:")
         print(config.model_dump_json(indent=2))
 
-        stream = client.chat_stream(
+        stream = observable_client.chat_stream(
             prompt=prompt,
             system_prompt=system_prompt,
             config=config,
         )
 
         print("\nLLM Response:")
-        token_usage = None
+        metrics = None
 
         for chunk in stream:
-            if isinstance(chunk, TokenUsage):
-                token_usage = chunk
+            if isinstance(chunk, InferenceMetrics):
+                metrics = chunk
             else:
                 print(chunk, end="", flush=True)
 
-        print("\nToken Usage:")
-        print(token_usage)
-        print(f"Input tokens: {token_usage.prompt_tokens}")
-        print(f"Output tokens: {token_usage.completion_tokens}")
-        print(f"Total tokens: {token_usage.total_tokens}")
-        print(f"Context window: {token_usage.context_window}")
-        print(f"Remaining tokens: {token_usage.remaining_tokens}")
-        print(f"Context utilization: {token_usage.utilization_percentage}%")
+        print()
+        if metrics is None:
+            raise RuntimeError("Inference metrics unavailable")
+
+        usage = metrics.token_usage
+        print("\n=================Token Usage==================")
+        print(f"Input tokens: {usage.prompt_tokens}")
+        print(f"Output tokens: {usage.completion_tokens}")
+        print(f"Total tokens: {usage.total_tokens}")
+        print(f"Context window: {usage.context_window}")
+        print(f"Remaining tokens: {usage.remaining_tokens}")
+        print(f"Context utilization: {usage.utilization_percentage}%")
+
+        print("\nInference Metrics")
+        print(f"Request ID: {metrics.request_id}")
+        print(f"Model: {metrics.model}")
+        print(f"Total Latency: {metrics.total_latency:.3f}s")
+
+        if metrics.time_to_first_token is not None:
+            print(f"TTFT: {metrics.time_to_first_token:.3f}s")
+        else:
+            print("TTFT: N/A")
+
+        print(f"Generation time: {metrics.generation_time:.3f}s")
+        print(f"Tokens per second: {metrics.tokens_per_second}")
 
     except Exception as error:
         print(f"\n Error: {error}")

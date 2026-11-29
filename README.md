@@ -1,15 +1,19 @@
 # LLM Playground Benchmarking
 
 A Python command-line playground for experimenting with local language models through [Ollama](https://ollama.com/).
-Enter prompts, adjust inference settings, and review token usage. The README also includes zero-shot, one-shot, and
-few-shot prompting examples.
+Choose an installed model, enter a prompt, adjust inference settings, and review token usage and performance metrics.
+The README also includes zero-shot, one-shot, and few-shot prompting examples.
 
 ## Features
 
+- Discover and select installed Ollama models
 - Interactive prompt-and-response chat
+- Stream responses as the model generates them
 - Configurable system prompt and inference parameters
 - Reusable `LLMClient` for Ollama text generation and chat
 - Token usage and context-window reporting
+- Inference metrics, including latency, time to first token, and tokens per second
+- Structured JSON logs for inference events
 
 ## Requirements
 
@@ -67,20 +71,29 @@ uv run pytest --cov=src --cov-report=term-missing
 ├── main.py                 # Interactive command-line entry point
 ├── src/
 │   ├── inference_config.py # Validated inference parameter defaults
+│   ├── inference_metrics.py # Latency and generation-rate metrics
+│   ├── logging_config.py    # Structured JSON logging setup
+│   ├── model_manager.py    # List and select installed Ollama models
+│   ├── observability.py     # Measure and log inference requests
 │   ├── token_usage.py      # Token usage and context-window information
 │   └── llm_client.py       # Ollama-backed LLM client
 ├── tests/
 │   ├── test_inference_config.py # Inference configuration tests
+│   ├── test_inference_metrics.py # Inference metrics tests
+│   ├── test_logging_config.py   # JSON logging tests
+│   ├── test_model_manager.py    # Model selection tests
+│   ├── test_observability.py    # Metrics and logging tests
+│   ├── test_streaming.py        # Streaming response tests
 │   ├── test_token_usage.py      # Token usage tests
-│   └── test_llm_client.py      # Client unit tests
+│   └── test_llm_client.py       # Client unit tests
 ├── pyproject.toml          # Project metadata and dependencies
 ├── uv.lock                 # Locked dependency versions
 └── .gitignore              # Local and generated files excluded from Git
 ```
 
-When you run the application, enter a prompt, an optional system prompt, and inference parameter values. Press Enter to
-use each parameter's displayed default. The application sends these settings to the local `llama3.2:3b` model, then
-prints its response and token usage.
+When you run the application, select one of the installed models, then enter a prompt, an optional system prompt, and
+inference parameter values. Press Enter to use each parameter's displayed default. The response streams to the terminal;
+when generation finishes, the app displays token usage and performance metrics.
 
 ## Prompting strategies
 
@@ -134,13 +147,13 @@ Inference parameters control how an LLM selects tokens and generates a response.
 
 ### Default values and valid ranges
 
-| Parameter     | Default | Valid range              | Purpose                       |
-|---------------|--------:|--------------------------|-------------------------------|
-| `temperature` |     0.7 | 0.0 to 2.0               | Controls randomness           |
-| `top_k`       |      40 | 1 or greater             | Limits candidate count        |
-| `top_p`       |     0.9 | Greater than 0 to 1      | Limits candidate probability  |
-| `seed`        |      42 | 0 or greater             | Helps reproduce output        |
-| `num_predict` |     512 | 1 or greater             | Limits output length          |
+| Parameter     | Default | Valid range         | Purpose                      |
+|---------------|--------:|---------------------|------------------------------|
+| `temperature` |     0.7 | 0.0 to 2.0          | Controls randomness          |
+| `top_k`       |      40 | 1 or greater        | Limits candidate count       |
+| `top_p`       |     0.9 | Greater than 0 to 1 | Limits candidate probability |
+| `seed`        |      42 | 0 or greater        | Helps reproduce output       |
+| `num_predict` |     512 | 1 or greater        | Limits output length         |
 
 These ranges are defined by this project's `InferenceConfig`.
 
@@ -270,10 +283,10 @@ For the prompt:
 
 > Tell me about AI.
 
-| Num_predict | Possible response |
-|------------:|-------------------|
-|           1 | Artificial        |
-|           5 | Artificial intelligence helps machines learn |
+| Num_predict | Possible response                                                                                              |
+|------------:|----------------------------------------------------------------------------------------------------------------|
+|           1 | Artificial                                                                                                     |
+|           5 | Artificial intelligence helps machines learn                                                                   |
 |          20 | Artificial intelligence helps machines learn from data, recognize patterns, make decisions and solve problems. |
 
 - Lower value: Shorter maximum response.
@@ -287,13 +300,13 @@ Tokens are not always complete words. The model can stop before it reaches the l
 
 ### Summary
 
-| Parameter     | Simple meaning                      | Lower value          | Higher value        |
-|---------------|-------------------------------------|----------------------|---------------------|
-| `top_k`       | Number of available choices         | Fewer choices        | More choices        |
-| `top_p`       | Combined probability of choices     | Fewer choices        | More choices        |
-| `temperature` | Randomness of selection             | More predictable     | More varied         |
-| `seed`        | Starting point for random sampling  | No quality impact    | No quality impact   |
-| `num_predict` | Maximum generated tokens            | Shorter output limit | Longer output limit |
+| Parameter     | Simple meaning                     | Lower value          | Higher value        |
+|---------------|------------------------------------|----------------------|---------------------|
+| `top_k`       | Number of available choices        | Fewer choices        | More choices        |
+| `top_p`       | Combined probability of choices    | Fewer choices        | More choices        |
+| `temperature` | Randomness of selection            | More predictable     | More varied         |
+| `seed`        | Starting point for random sampling | No quality impact    | No quality impact   |
+| `num_predict` | Maximum generated tokens           | Shorter output limit | Longer output limit |
 
 ### Recommended starting values
 
@@ -315,9 +328,11 @@ These are suggested starting values for experimentation, not guaranteed best set
 - Seed may help repeat random choices.
 - Num_predict sets the maximum response length.
 
-This process repeats for each new token until the model stops. When parameters are combined, their exact processing order depends on the inference engine.
+This process repeats for each new token until the model stops. When parameters are combined, their exact processing
+order depends on the inference engine.
 
-The interactive app asks for these settings, validates them with `InferenceConfig`, and passes them to Ollama.
+The interactive app asks for these settings, validates them with `InferenceConfig`, and passes them to the selected
+Ollama model.
 
 ## Token usage and context window
 
@@ -331,10 +346,11 @@ The interactive app reports how many tokens were used for the prompt and respons
 - **Context utilization:** Total tokens used as a percentage of the context window. This may exceed 100% if the reported
   usage is larger than the configured window.
 
-The interactive app uses `LLMClient.chat_stream()` to print the response as it arrives. The stream yields text chunks,
-then a `TokenUsage` object with the counts. Store that object (for example, `usage = chunk`) to read its fields; do not
-assign the `TokenUsage` class itself. `LLMClient.chat_with_usage()` is also available when you want the full response
-and usage details together. You can set a different context window when creating the client:
+`LLMClient.chat_stream()` yields response text as it arrives, followed by a `TokenUsage` object. Store that object (for
+example, `usage = chunk`) to read its fields; do not assign the `TokenUsage` class itself. The interactive app wraps
+this client with `ObservableLLMClient`, which yields text chunks followed by an `InferenceMetrics` object containing
+the token usage and performance measurements. `LLMClient.chat_with_usage()` is also available when you want the full
+response and usage details together. You can set a different context window when creating the client:
 
 ```python
 from src.llm_client import LLMClient
@@ -348,3 +364,71 @@ print(result.token_usage.remaining_tokens)
 ```
 
 If Ollama does not provide token counts, the client reports those counts as zero.
+
+## Metrics and observability
+
+For each inference, `ObservableLLMClient` measures:
+
+| Metric                     | Meaning                                           |
+|----------------------------|---------------------------------------------------|
+| Request ID                 | Unique ID used to identify the request in logs    |
+| Model                      | Selected model                                    |
+| Total latency              | Time from request start until generation finishes |
+| Time to first token (TTFT) | Time until the first non-empty response chunk     |
+| Generation time            | Total latency minus TTFT                          |
+| Tokens per second          | Estimated output generation rate                  |
+| Token counts               | Input, output, and total tokens                   |
+| Status                     | Whether inference completed or failed             |
+
+The application logs `inference_started`, `inference_completed`, and `inference_failed` events as JSON. Each log
+includes
+a timestamp, log level, and applicable request details such as request ID, model, latency, and token counts.
+
+### Tokens per second (TPS): a simple example
+
+**Prompt:** What is AI?
+
+**Response:** AI means artificial intelligence.
+
+Assume the response contains five tokens: `AI`, `means`, `artificial`, `intelligence`, and `.`. Token boundaries and
+timings below are illustrative.
+
+```text
+Total latency: 3 seconds
+
+0 seconds          1 second                         3 seconds
+|------------------|--------------------------------|
+Request starts     First token arrives              Response completes
+                   |<------ Generation time: 2s ---->|
+```
+
+#### 1. Find the generation time
+
+Generation time is the time after the first token arrives:
+
+```text
+Generation time = Total latency - TTFT
+                = 3s - 1s
+                = 2 seconds
+```
+
+#### 2. Count the tokens generated after the first token
+
+The first token (`AI`) arrived during TTFT, so four tokens remain:
+
+| Time after first token | Tokens generated | Count |
+|---|---|---:|
+| Second 1 | `means`, `artificial` | 2 |
+| Second 2 | `intelligence`, `.` | 2 |
+| **Total** | | **4** |
+
+#### 3. Calculate TPS
+
+```text
+TPS = (Completion tokens - 1) / Generation time
+    = (5 - 1) / 2
+    = 2 tokens per second
+```
+
+In this example, the model generates an average of two tokens per second after the first token. The app's TPS is an
+approximate measurement; actual token boundaries and timings vary. If generation time is zero, the reported TPS is zero.
