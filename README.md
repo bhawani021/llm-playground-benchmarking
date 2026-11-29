@@ -66,6 +66,16 @@ not, copy that URL into a browser.
 
 The maximum output-token setting is kept below the selected context window.
 
+### Screenshots
+
+**Playground**
+
+![Streamlit playground showing inference settings and model prompt input](docs/images/streamlit-playground.png)
+
+**Model benchmarking**
+
+![Streamlit benchmarking page showing model selection and benchmark settings](docs/images/streamlit-benchmarking.png)
+
 ### Use Model Benchmarking
 
 1. Open **Benchmarking** and select one or more installed models.
@@ -73,9 +83,6 @@ The maximum output-token setting is kept below the selected context window.
 3. Click **Run Benchmark**. Warm-up runs are excluded from the summary.
 4. Compare the summary table and charts, inspect individual runs or configuration, and use **Download Benchmark Results**
    to save a CSV.
-
-Use the sidebar to adjust the same inference settings for the selected models. The terminal interface and benchmark
-command are also available:
 
 The terminal interface and benchmark command are also available:
 
