@@ -4,10 +4,11 @@ from src.inference_config import InferenceConfig
 
 
 def main():
-    client = LLMClient()
+    client = LLMClient(context_window=4096)
 
     print("LLM Playground")
     print(f"Model: {client.model}")
+    print(f"Context window: {client.context_window}")
 
     try:
         prompt = input("\nEnter prompt: ")
@@ -37,14 +38,24 @@ def main():
         print("\nInference Configuration:")
         print(config.model_dump_json(indent=2))
 
-        response = client.chat(
+        response = client.chat_with_usage(
             prompt=prompt,
             system_prompt=system_prompt,
             config=config,
         )
 
         print("\nLLM Response:")
-        print(response)
+        print(response.content)
+
+        usage = response.token_usage
+
+        print("\nToken Usage:")
+        print(f"Input tokens: {usage.prompt_tokens}")
+        print(f"Output tokens: {usage.completion_tokens}")
+        print(f"Total tokens: {usage.total_tokens}")
+        print(f"Context window: {usage.context_window}")
+        print(f"Remaining tokens: {usage.remaining_tokens}")
+        print(f"Context utilization: {usage.utilization_percentage}%")
 
     except Exception as error:
         print(f"\n Error: {error}")

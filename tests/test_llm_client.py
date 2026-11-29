@@ -330,3 +330,127 @@ def test_chat_with_default_inference_config(mock_chat):
         "seed": 42,
         "num_predict": 512
     }
+
+
+def test_default_context_window():
+    client = LLMClient()
+
+    assert client.context_window == 4096
+
+
+def test_custom_context_window():
+    client = LLMClient(context_window=8192)
+
+    assert client.context_window == 8192
+
+
+@pytest.mark.parametrize("context_window", [0, -1])
+def test_invalid_context_window(context_window):
+    with pytest.raises(
+            ValueError,
+            match="Context window must be positive"
+    ):
+        LLMClient(context_window=context_window)
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_token_usage(mock_chat):
+    mock_chat.return_value = Mock(
+        message=Mock(content="Hello"),
+        prompt_eval_count=100,
+        eval_count=50
+    )
+
+    client = LLMClient(context_window=4096)
+
+    response = client.chat_with_usage("Hello")
+
+    assert response.content == "Hello"
+    assert response.token_usage.prompt_tokens == 100
+    assert response.token_usage.completion_tokens == 50
+    assert response.token_usage.total_tokens == 150
+    assert response.token_usage.remaining_tokens == 3946
+
+    mock_chat.assert_called_once_with(
+        model="llama3.2:3b",
+        messages=[
+            {"role": "user", "content": "Hello"}
+        ],
+        options={"num_ctx": 4096}
+    )
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_usage_and_config(mock_chat):
+    mock_chat.return_value = Mock(
+        message=Mock(content="Hello"),
+        prompt_eval_count=20,
+        eval_count=10
+    )
+
+    client = LLMClient(context_window=8192)
+
+    config = InferenceConfig(
+        temperature=0.2,
+        num_predict=100
+    )
+
+    response = client.chat_with_usage(
+        prompt="Hello",
+        system_prompt="Be concise",
+        config=config
+    )
+
+    assert response.token_usage.total_tokens == 30
+
+    mock_chat.assert_called_once_with(
+        model="llama3.2:3b",
+        messages=[
+            {"role": "system", "content": "Be concise"},
+            {"role": "user", "content": "Hello"}
+        ],
+        options={
+            **config.model_dump(),
+            "num_ctx": 8192
+        }
+    )
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_missing_token_counts(mock_chat):
+    mock_chat.return_value = Mock(
+        message=Mock(content="Hello"),
+        prompt_eval_count=None,
+        eval_count=None
+    )
+
+    client = LLMClient()
+
+    response = client.chat_with_usage("Hello")
+
+    assert response.token_usage.total_tokens == 0
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_usage_empty_prompt(mock_chat):
+    client = LLMClient()
+
+    with pytest.raises(
+            ValueError,
+            match="Prompt cannot be empty"
+    ):
+        client.chat_with_usage("")
+
+    mock_chat.assert_not_called()
+
+
+@patch("src.llm_client.ollama.chat")
+def test_chat_with_usage_connection_failure(mock_chat):
+    mock_chat.side_effect = ConnectionError(
+        "Ollama unavailable"
+    )
+
+    client = LLMClient()
+
+    with pytest.raises(ConnectionError):
+        client.chat_with_usage("Hello")

@@ -1,12 +1,21 @@
 import ollama
 
 from src.inference_config import InferenceConfig
-
+from src.token_usage import TokenUsage, LLMResponse
 
 class LLMClient:
 
-    def __init__(self, model: str = "llama3.2:3b"):
+    def __init__(
+            self,
+            model: str = "llama3.2:3b",
+            context_window: int = 4096
+    ):
+
+        if context_window <= 0:
+            raise ValueError("Context window must be positive")
+
         self.model = model
+        self.context_window = context_window
 
     def generate(
             self,
@@ -73,3 +82,51 @@ class LLMClient:
         response = ollama.chat(**request)
 
         return response.message.content
+
+    def chat_with_usage(
+            self,
+            prompt: str,
+            system_prompt: str = "",
+            config: InferenceConfig | None = None
+    ) -> LLMResponse:
+
+        if not prompt.strip():
+            raise ValueError("Prompt cannot be empty")
+
+        messages = []
+
+        if system_prompt.strip():
+            messages.append({
+                "role": "system",
+                "content": system_prompt,
+            })
+
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
+
+        options = (
+            config.model_dump()
+            if config is not None
+            else {}
+        )
+
+        options["num_ctx"] = self.context_window
+
+        response = ollama.chat(
+            model=self.model,
+            messages=messages,
+            options=options
+        )
+
+        token_usage = TokenUsage(
+            prompt_tokens=response.prompt_eval_count or 0,
+            completion_tokens=response.eval_count or 0,
+            context_window=self.context_window,
+        )
+
+        return LLMResponse(
+            content=response.message.content,
+            token_usage=token_usage
+        )
