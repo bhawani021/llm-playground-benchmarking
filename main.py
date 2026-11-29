@@ -1,17 +1,39 @@
-from src.llm_client import LLMClient
-
+from src.model_manager import ModelManager
 from src.inference_config import InferenceConfig
 from src.token_usage import TokenUsage
 
 
 def main():
-    client = LLMClient(context_window=4096)
-
-    print("LLM Playground")
-    print(f"Model: {client.model}")
-    print(f"Context window: {client.context_window}")
+    print("LLM Interface Playground")
 
     try:
+        manager = ModelManager()
+
+        models = manager.list_models()
+
+        if not models:
+            raise RuntimeError("No Ollama models available")
+
+        print("\nAvailable models:")
+
+        for index, model in enumerate(models, start=1):
+            print(f"{index}. {model}")
+
+        selection = int(input("\nSelect model: "))
+
+        if not 1 <= selection <= len(models):
+            raise ValueError("Invalid model selection")
+
+        selected_model = models[selection-1]
+
+        client = manager.create_client(
+            model=selected_model,
+            context_window=4096
+        )
+
+        print(f"Selected model: {client.model}")
+        print(f"context windows: {client.context_window}")
+
         prompt = input("\nEnter prompt: ")
 
         system_prompt = input(
